@@ -20,6 +20,31 @@ class TestGaulSrt(unittest.TestCase):
         for line in wrapped.splitlines():
             self.assertLessEqual(gaul_srt.visible_len(line), 20)
 
+    def test_hyphen_speaker_lines_stay_separate(self):
+        raw = "1\n00:00:01,000 --> 00:00:04,000\n- halo, apa kabar?\n- baik, kamu gimana?\n"
+        blocks = gaul_srt.parse_srt(raw)
+        self.assertEqual(blocks[0]["text"], "- halo, apa kabar?\n- baik, kamu gimana?")
+        wrapped = gaul_srt.wrap(blocks[0]["text"], 32)
+        self.assertEqual(wrapped.splitlines(), ["- halo, apa kabar?", "- baik, kamu gimana?"])
+
+    def test_speaker_line_wraps_within_itself(self):
+        raw = "1\n00:00:01,000 --> 00:00:06,000\n- halo apa kabar teman semuanya\n- baik sekali, kamu sendiri gimana?\n"
+        wrapped = gaul_srt.wrap(gaul_srt.parse_srt(raw)[0]["text"], 20)
+        lines = wrapped.splitlines()
+        self.assertEqual(lines[0], "- halo apa kabar")
+        self.assertTrue(lines[1].startswith("teman"))
+        self.assertTrue(any(l.startswith("- baik") for l in lines))
+        for line in lines:
+            self.assertLessEqual(gaul_srt.visible_len(line), 20)
+
+    def test_plain_lines_still_join(self):
+        raw = "1\n00:00:01,000 --> 00:00:04,000\naku mau cerita\nsedikit dulu\n"
+        self.assertEqual(gaul_srt.parse_srt(raw)[0]["text"], "aku mau cerita sedikit dulu")
+
+    def test_continuation_line_joins_its_speaker_turn(self):
+        raw = "1\n00:00:01,000 --> 00:00:04,000\n- halo\nlagi di mana?\n"
+        self.assertEqual(gaul_srt.parse_srt(raw)[0]["text"], "- halo lagi di mana?")
+
     def test_sample_srt_matches_expected(self):
         here = Path(__file__).resolve().parent
         glossary = gaul_srt.json.loads((here / "glossary.json").read_text(encoding="utf-8"))
