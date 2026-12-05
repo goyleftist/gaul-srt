@@ -67,7 +67,7 @@ Edit the file to match how you write. Your changes apply on the next run.
 
 ## Contributing
 
-The easiest way to help is to add words to `glossary.json`. Open the file, add a line, and send a pull request. Please include one example of how the word showed up in a real caption. Do not paste movie or TV subtitles, since they are copyrighted.
+The easiest way to help is to add words to `glossary.json`. Open the file, add a line, and send a pull request. Please include one example of how the word showed up in a real caption. Do not paste movie or TV subtitles, since they are copyrighted. The steps are in [CONTRIBUTING.md](CONTRIBUTING.md), and you can do all of them in the browser.
 
 Good first issues:
 
