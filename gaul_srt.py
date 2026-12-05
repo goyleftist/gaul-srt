@@ -9,11 +9,11 @@ import argparse
 import json
 import re
 import sys
-import textwrap
 from collections import Counter
 from pathlib import Path
 
 TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3} --> \d{2}:\d{2}:\d{2}[,.]\d{3}")
+HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def parse_srt(raw):
@@ -62,9 +62,35 @@ def apply_rules(text, rules, stats):
     return text
 
 
+def visible_len(text):
+    """Return character length excluding HTML tags."""
+    return len(HTML_TAG_RE.sub("", text))
+
+
 def wrap(text, width):
-    lines = textwrap.wrap(text, width=width, break_long_words=False)
-    return "\n".join(lines) if lines else text
+    words = text.split()
+    if not words:
+        return text
+
+    lines = []
+    current_line = []
+    current_len = 0
+
+    for word in words:
+        w_len = visible_len(word)
+        space = 1 if current_len > 0 and w_len > 0 else 0
+        if not current_line or current_len + space + w_len <= width:
+            current_line.append(word)
+            current_len += space + w_len
+        else:
+            lines.append(" ".join(current_line))
+            current_line = [word]
+            current_len = w_len
+
+    if current_line:
+        lines.append(" ".join(current_line))
+
+    return "\n".join(lines)
 
 
 def write_srt(blocks):
