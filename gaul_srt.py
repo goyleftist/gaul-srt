@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}[,.]\d{3} --> \d{2}:\d{2}:\d{2}[,.]\d{3}")
+TIMESTAMP_RE = re.compile(r"^(\d{2}):(\d{2}):(\d{2})[,.](\d{3})$")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
@@ -93,6 +94,68 @@ def wrap(text, width):
     return "\n".join(lines)
 
 
+def parse_timestamp(ts):
+    """Parse an SRT timestamp (HH:MM:SS,mmm) into milliseconds."""
+    match = TIMESTAMP_RE.match(ts.strip())
+    if not match:
+        raise ValueError(f"Invalid SRT timestamp: {ts!r}")
+    hours, minutes, seconds, millis = (int(part) for part in match.groups())
+    return ((hours * 3600) + (minutes * 60) + seconds) * 1000 + millis
+
+
+def format_timestamp(ms):
+    """Format milliseconds as a standard SRT timestamp (HH:MM:SS,mmm)."""
+    ms = max(0, int(ms))
+    hours, rem = divmod(ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    seconds, millis = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+
+def split_caption(block):
+    """Split a wrapped caption with 3+ lines into two proportional captions."""
+    lines = block["text"].splitlines()
+    if len(lines) <= 2:
+        return [block]
+
+    mid = (len(lines) + 1) // 2
+    text1 = "\n".join(lines[:mid])
+    text2 = "\n".join(lines[mid:])
+
+    start_str, end_str = block["time"].split(" --> ", 1)
+    start_ms = parse_timestamp(start_str)
+    end_ms = parse_timestamp(end_str)
+
+    len1 = visible_len(text1)
+    len2 = visible_len(text2)
+    total_len = len1 + len2
+
+    if total_len > 0:
+        split_ms = start_ms + round((end_ms - start_ms) * (len1 / total_len))
+    else:
+        split_ms = start_ms + round((end_ms - start_ms) / 2)
+
+    start_ts = format_timestamp(start_ms)
+    split_ts = format_timestamp(split_ms)
+    end_ts = format_timestamp(end_ms)
+
+    return [
+        {"time": f"{start_ts} --> {split_ts}", "text": text1},
+        {"time": f"{split_ts} --> {end_ts}", "text": text2},
+    ]
+
+
+def clean_blocks(blocks, rules, width, stats=None):
+    """Apply glossary rules, wrap lines, and split captions over two lines."""
+    if stats is None:
+        stats = Counter()
+    cleaned = []
+    for block in blocks:
+        wrapped = wrap(apply_rules(block["text"], rules, stats), width)
+        cleaned.extend(split_caption({"time": block["time"], "text": wrapped}))
+    return cleaned
+
+
 def write_srt(blocks):
     parts = [f"{n}\n{b['time']}\n{b['text']}\n" for n, b in enumerate(blocks, 1)]
     return "\n".join(parts)
@@ -119,12 +182,11 @@ def main():
         sys.exit("No subtitle blocks found. Is this an SRT file?")
 
     stats = Counter()
-    for block in blocks:
-        block["text"] = wrap(apply_rules(block["text"], rules, stats), args.width)
+    cleaned_blocks = clean_blocks(blocks, rules, args.width, stats)
 
-    out.write_text(write_srt(blocks), encoding="utf-8")
+    out.write_text(write_srt(cleaned_blocks), encoding="utf-8")
 
-    print(f"Wrote {out} ({len(blocks)} captions)", file=sys.stderr)
+    print(f"Wrote {out} ({len(cleaned_blocks)} captions)", file=sys.stderr)
     if stats:
         print("Fixes made:", file=sys.stderr)
         for label, count in stats.most_common():
