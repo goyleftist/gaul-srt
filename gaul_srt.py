@@ -25,7 +25,16 @@ def parse_srt(raw):
         lines = chunk.split("\n")
         for i, line in enumerate(lines):
             if TIME_RE.match(line):
-                text = " ".join(l.strip() for l in lines[i + 1:] if l.strip())
+                text = ""
+                for text_line in (l.strip() for l in lines[i + 1:] if l.strip()):
+                    # Lines starting with "-" are separate speaker turns, so
+                    # keep each one on its own line instead of joining flat.
+                    if not text:
+                        text = text_line
+                    elif text_line.startswith("-"):
+                        text += "\n" + text_line
+                    else:
+                        text += " " + text_line
                 blocks.append({"time": line.strip(), "text": text})
                 break
     return blocks
@@ -69,6 +78,11 @@ def visible_len(text):
 
 
 def wrap(text, width):
+    # Wrap each existing line on its own so speaker turns stay separate.
+    return "\n".join(_wrap_segment(segment, width) for segment in text.split("\n"))
+
+
+def _wrap_segment(text, width):
     words = text.split()
     if not words:
         return text
